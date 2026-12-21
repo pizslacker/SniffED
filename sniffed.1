@@ -1,0 +1,234 @@
+.TH SNIFFED 1 "December 2026" "sniffED 1.1" "User Commands"
+.SH NAME
+sniffed \- zero-dependency Linux raw socket packet sniffer
+.SH SYNOPSIS
+.B sniffed
+.RB [ \-i
+.IR iface ]
+.RB [ \-r
+.IR file ]
+.RB [ \-w
+.IR file ]
+.RB [ \-p ]
+.RB [ \-x ]
+.RB [ \-T ]
+.RB [ \-h ]
+.SH DESCRIPTION
+.B sniffed
+is a lightweight, zero-dependency C99 packet sniffer built directly on Linux
+.B AF_PACKET
+raw sockets. It captures Ethernet II frames (including single 802.1Q VLAN
+tags) and performs bounds-checked decoding of IPv4, TCP, UDP, and ICMP headers
+without requiring
+.IR libpcap .
+.PP
+By default, captured packets are printed as concise one-line summaries to
+standard output. When invoked with
+.BR \-x ,
+an additional 16-byte-wide hexadecimal and ASCII dump of the transport payload
+is displayed. When invoked with
+.BR \-T ,
+.B sniffed
+switches to an interactive
+.BR termios (3)
+raw-mode terminal UI backed by a fixed-capacity ring buffer.
+.PP
+Captured frames can be saved in standard
+.B libpcap
+format (DLT_EN10MB, microsecond timestamps) using
+.BR \-w ,
+or read back offline for inspection using
+.BR \-r
+without requiring elevated privileges.
+.SH OPTIONS
+.TP
+.BI \-i " iface"
+Bind live capture to the specified network interface (for example,
+.B eth0
+or
+.BR lo ).
+If omitted during live capture, frames from all interfaces are captured.
+Cannot be combined with
+.BR \-r .
+.TP
+.BI \-r " file"
+Read and inspect packets offline from a saved
+.B .pcap
+file instead of opening a raw socket. Supports standard microsecond
+.RB ( 0xa1b2c3d4 ),
+nanosecond
+.RB ( 0xa1b23c4d ),
+and byte-swapped captures. No root privileges or capabilities are required.
+Works in both stdout mode (with optional
+.BR \-x )
+and interactive TUI mode
+.RB ( \-T ).
+Cannot be combined with
+.B \-i
+or
+.BR \-p .
+.TP
+.BI \-w " file"
+Write raw captured Ethernet frames to
+.I file
+in standard
+.B .pcap
+format (24-byte global header followed by 16-byte per-packet record headers
+using
+.B CLOCK_REALTIME
+timestamps). Works in both stdout mode and TUI mode.
+.TP
+.B \-p
+Enable promiscuous mode on the interface using
+.BR ioctl (2)
+.RB ( SIOCGIFFLAGS / SIOCSIFFLAGS ).
+Requires
+.BR \-i
+and cannot be combined with
+.BR \-r .
+When
+.B sniffed
+exits normally on
+.BR SIGINT ,
+.BR SIGTERM ,
+or quitting the TUI, promiscuous mode is restored to off.
+.TP
+.B \-x
+Dump the packet payload in hexadecimal and printable ASCII format beneath each
+packet summary in stdout mode.
+.TP
+.B \-T
+Launch the interactive
+.BR termios (3)
+raw-mode TUI featuring a live packet list pane and a synchronized hex/ASCII
+payload pane. Requires an interactive terminal on standard input.
+.TP
+.B \-h
+Print a usage summary to standard error and exit with status 0.
+.SH TUI KEYBINDINGS
+When running with
+.BR \-T ,
+the following keys are active:
+.TP
+.B Space
+Pause or resume live packet capture into the ring buffer. While paused,
+incoming packets are counted as dropped rather than overwriting buffered
+frames.
+.TP
+.BR Up " / " k
+Select the previous (older) packet and disable auto-follow.
+.TP
+.BR Down " / " j
+Select the next (newer) packet. Re-enables auto-follow when reaching the most
+recent packet.
+.TP
+.B g
+Jump to the oldest packet currently retained in the ring buffer.
+.TP
+.B G
+Jump to the newest packet and re-enable auto-follow.
+.TP
+.B c
+Clear all packets from the ring buffer and reset the dropped counter.
+.TP
+.BR q " / " Ctrl-C
+Restore the terminal state and exit cleanly.
+.SH PRIVILEGES
+Opening an
+.B AF_PACKET
+socket with
+.B SOCK_RAW
+requires elevated privileges. Either run
+.B sniffed
+as root via
+.BR sudo (8),
+or grant the binary the required Linux file capabilities:
+.PP
+.RS
+.nf
+sudo setcap cap_net_raw,cap_net_admin+ep ./sniffed
+.fi
+.RE
+.PP
+.B cap_net_raw
+is required for live raw packet capture;
+.B cap_net_admin
+is only needed when toggling promiscuous mode with
+.BR \-p .
+Offline inspection with
+.BR \-r
+does not require any special privileges.
+.SH SIGNALS
+.TP
+.BR SIGINT ", " SIGTERM
+Stop the capture or viewer loop cleanly, flush and close any open
+.B .pcap
+output file, restore terminal state if in TUI mode, restore interface flags if
+promiscuous mode was enabled, print the total packet count, and exit with
+status 0.
+.TP
+.B SIGWINCH
+Resize the TUI layout dynamically when running with
+.BR \-T .
+.SH EXIT STATUS
+.TP
+.B 0
+Normal exit or
+.B \-h
+requested.
+.TP
+.B 1
+Invalid arguments, missing privileges, non-TTY stdin with
+.BR \-T ,
+input/output file error, interface lookup failure, or socket error.
+.SH EXAMPLES
+Capture traffic on all interfaces:
+.PP
+.RS
+.nf
+sudo sniffed
+.fi
+.RE
+.PP
+Capture traffic on the loopback interface with hex/ASCII payload dumps:
+.PP
+.RS
+.nf
+sudo sniffed -i lo -x
+.fi
+.RE
+.PP
+Capture traffic on
+.B eth0
+in promiscuous mode using the interactive TUI and save to a
+.B .pcap
+file:
+.PP
+.RS
+.nf
+sudo sniffed -i eth0 -p -T -w capture.pcap
+.fi
+.RE
+.PP
+Inspect a saved capture on stdout with hex dumps (no root needed):
+.PP
+.RS
+.nf
+sniffed -r capture.pcap -x
+.fi
+.RE
+.PP
+Browse a saved capture interactively in the TUI (no root needed):
+.PP
+.RS
+.nf
+sniffed -r capture.pcap -T
+.fi
+.RE
+.SH SEE ALSO
+.BR packet (7),
+.BR capabilities (7),
+.BR termios (3),
+.BR tcpdump (8),
+.BR socket (2),
+.BR ioctl (2)
