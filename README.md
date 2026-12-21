@@ -35,6 +35,7 @@ sudo make uninstall
 ```
 Usage: sniffed [-i iface] [-w file] [-p] [-x] [-T] [-h]
   -i iface  Bind capture to a specific network interface
+  -r file   Read and inspect packets from a .pcap file (no root needed)\n"
   -w file   Write captured packets to a .pcap file
   -p        Enable promiscuous mode (requires -i)
   -x        Dump packet payload in hex/ASCII (stdout mode)
